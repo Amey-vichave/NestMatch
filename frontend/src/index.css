@@ -1,0 +1,116 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    @apply bg-[#f8f9fa] text-slate-700 antialiased font-sans selection:bg-indigo-100 selection:text-indigo-900;
+  }
+}
+
+/* ==========================================================================
+   1. ENTERPRISE LIGHT THEME CARD SYSTEM (KeenThemes/Metronic Inspired)
+   ========================================================================== */
+
+/* Main page structure container */
+.app-container {
+  @apply bg-[#f4f5f7] min-h-screen flex;
+}
+
+/* Clean White Card Dashboard Panels */
+.clean-panel {
+  @apply bg-white border border-slate-100 rounded-2xl shadow-[0_4px_20px_rgba(0,0,0,0.02)] transition-all duration-300;
+}
+
+.clean-panel:hover {
+  @apply shadow-[0_6px_25px_rgba(0,0,0,0.04)] border-slate-200/60;
+}
+
+/* Color Accent Headers for panels */
+.accent-border-red {
+  border-top: 4px solid #f87171;
+}
+.accent-border-blue {
+  border-top: 4px solid #60a5fa;
+}
+.accent-border-yellow {
+  border-top: 4px solid #fbbf24;
+}
+.accent-border-emerald {
+  border-top: 4px solid #34d399;
+}
+.accent-border-indigo {
+  border-top: 4px solid #818cf8;
+}
+
+/* Clean tags */
+.status-pill {
+  @apply px-2.5 py-1 text-xs font-semibold rounded-lg border;
+}
+.status-pill-indigo {
+  @apply bg-indigo-50 text-indigo-600 border-indigo-100;
+}
+.status-pill-emerald {
+  @apply bg-emerald-50 text-emerald-600 border-emerald-100;
+}
+.status-pill-amber {
+  @apply bg-amber-50 text-amber-600 border-amber-100;
+}
+.status-pill-red {
+  @apply bg-red-50 text-red-600 border-red-100;
+}
+
+/* ==========================================================================
+   2. INTERACTIVE COMPASS MAP CANVAS (Clean light grid style)
+   ========================================================================== */
+
+.light-grid-bg {
+  background-size: 24px 24px;
+  background-image: 
+    linear-gradient(to right, rgba(99, 102, 241, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(99, 102, 241, 0.05) 1px, transparent 1px);
+}
+
+.pulsing-dot {
+  position: relative;
+}
+.pulsing-dot::before {
+  content: '';
+  position: absolute;
+  width: 250%;
+  height: 250%;
+  border-radius: 50%;
+  background: rgba(99, 102, 241, 0.1);
+  animation: locator-pulse 2.5s ease-out infinite;
+  transform: translate(-30%, -30%);
+}
+
+@keyframes locator-pulse {
+  0% { transform: translate(-30%, -30%) scale(0.6); opacity: 1; }
+  100% { transform: translate(-30%, -30%) scale(1.6); opacity: 0; }
+}
+
+/* ==========================================================================
+   3. SYSTEM CONTROLS & SCROLLBAR
+   ========================================================================== */
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #f1f3f5;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 99px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Left sidebar styles matching left panel of screenshot */
+.sidebar-list-btn {
+  @apply flex items-center gap-3 w-full px-4 py-3 rounded-xl text-left text-xs font-semibold uppercase tracking-wider text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-all duration-250;
+}
+.sidebar-list-btn.active {
+  @apply bg-indigo-50 text-indigo-600;
+}
