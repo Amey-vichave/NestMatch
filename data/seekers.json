@@ -21,10 +21,12 @@
     ],
     "roommate_preference": "male",
     "bio": "Software engineer at a startup. I work out every morning and prefer a clean, quiet environment. Vegetarian cook who loves trying new recipes.",
-    "consent_given_to": [],
+    "consent_given_to": [
+      "SKR006"
+    ],
     "consent_received_from": [],
     "saved_searches": [
-      "1BHK flat near Bandra East under 250001BHK flat in Bandra East under 25000",
+      "1BHK flat near Bandra East under 25000",
       "1BHK flat near Bandra East under 25000",
       "2bhk flats in sanpada navi mumbai",
       "2bhk flats near sanpada under 50000",

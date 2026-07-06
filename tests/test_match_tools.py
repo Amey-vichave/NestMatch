@@ -30,6 +30,13 @@ from tools.match_tools import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _patch_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Redirect DB to a temp directory for tests."""
+    db_file = tmp_path / "test_nestmatch.db"
+    monkeypatch.setattr("utils.database._DB_PATH", db_file)
+
+
 # =========================================================================
 # Shared test data
 # =========================================================================
@@ -109,10 +116,10 @@ def _patch_data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 class TestRedactProfile:
     """Verify that PII is stripped from profiles."""
 
-    def test_name_removed(self) -> None:
-        """Name must not be in the redacted profile."""
+    def test_name_preserved(self) -> None:
+        """Name must be in the redacted profile."""
         redacted = redact_profile(SEEKER_A)
-        assert "name" not in redacted
+        assert "name" in redacted
 
     def test_email_removed(self) -> None:
         """Email must not be in the redacted profile."""
@@ -140,7 +147,7 @@ class TestRedactProfile:
         """Verify all expected safe fields exist."""
         redacted = redact_profile(SEEKER_A)
         expected_keys = {
-            "id", "budget_band", "preferred_localities", "bhk",
+            "id", "name", "budget_band", "preferred_localities", "bhk",
             "move_in_month", "lifestyle_tags", "roommate_preference", "bio",
         }
         assert set(redacted.keys()) == expected_keys
@@ -221,6 +228,33 @@ class TestScoringComponents:
         b = {"roommate_preference": "male"}
         assert _roommate_score(a, b) == 0.0
 
+    def test_roommate_gender_compatibility(self) -> None:
+        """Test roommate score based on roommate gender and preference."""
+        # Mutually compatible
+        a = {"gender": "male", "roommate_preference": "female"}
+        b = {"gender": "female", "roommate_preference": "male"}
+        assert _roommate_score(a, b) == 1.0
+
+        # Incompatible preference of A
+        a = {"gender": "male", "roommate_preference": "female"}
+        b = {"gender": "male", "roommate_preference": "male"}
+        assert _roommate_score(a, b) == 0.0
+
+        # Incompatible preference of B
+        a = {"gender": "female", "roommate_preference": "female"}
+        b = {"gender": "male", "roommate_preference": "female"}
+        assert _roommate_score(a, b) == 0.0
+
+        # Any preference of A, compatible gender for B
+        a = {"gender": "male", "roommate_preference": "any"}
+        b = {"gender": "female", "roommate_preference": "male"}
+        assert _roommate_score(a, b) == 1.0
+
+        # Any preference of A, incompatible gender for B
+        a = {"gender": "male", "roommate_preference": "any"}
+        b = {"gender": "female", "roommate_preference": "female"}
+        assert _roommate_score(a, b) == 0.0
+
     def test_lifestyle_shared_tags(self) -> None:
         """Shared tags should be counted (max 2)."""
         score, shared = _lifestyle_score(
@@ -271,7 +305,7 @@ class TestFindMatches:
 
     def test_returns_matches(self) -> None:
         """Should return matches for a valid seeker."""
-        matches = find_matches("SKR_A")
+        matches = find_matches("SKR_A", min_compatibility=0.0)
         assert len(matches) == 2  # B and C
 
     def test_profiles_are_redacted(self) -> None:
@@ -279,7 +313,7 @@ class TestFindMatches:
         matches = find_matches("SKR_A")
         for m in matches:
             profile = m["profile"]
-            assert "name" not in profile
+            assert "name" in profile
             assert "email" not in profile
             assert "phone" not in profile
 
@@ -299,6 +333,30 @@ class TestFindMatches:
         matches = find_matches("SKR_A")
         ids = [m["profile"]["id"] for m in matches]
         assert "SKR_A" not in ids
+
+    def test_find_matches_gender_filtering(self, monkeypatch) -> None:
+        """find_matches should filter out incompatible roommate genders if gender is specified."""
+        import copy
+        from utils.data_store import DataStore
+
+        seeker_a = copy.deepcopy(SEEKER_A)
+        seeker_a["gender"] = "female"
+        seeker_a["roommate_preference"] = "female"
+
+        seeker_b = copy.deepcopy(SEEKER_B)
+        seeker_b["gender"] = "female"
+        seeker_b["roommate_preference"] = "any"
+
+        seeker_c = copy.deepcopy(SEEKER_C)
+        seeker_c["gender"] = "male"
+        seeker_c["roommate_preference"] = "female"
+
+        monkeypatch.setattr(DataStore, "load", lambda table: [seeker_a, seeker_b, seeker_c])
+
+        matches = find_matches("SKR_A", min_compatibility=0.0)
+        ids = [m["profile"]["id"] for m in matches]
+        assert "SKR_B" in ids
+        assert "SKR_C" not in ids
 
 
 # =========================================================================
@@ -362,3 +420,44 @@ class TestConsent:
         seekers = DataStore.load("seekers")
         a = next(s for s in seekers if s["id"] == "SKR_A")
         assert a["consent_given_to"].count("SKR_B") == 1
+
+    def test_delete_chat_removes_consent(self) -> None:
+        """delete_chat_db should clear both participants' consent lists."""
+        import time
+        from utils.database import (
+            init_db, create_user, get_user_by_id, get_or_create_chat, delete_chat_db, get_chats_for_user
+        )
+        init_db()
+        t = time.time()
+        # Create users with unique emails
+        u1 = create_user("Test Seeker 1", f"test1_{t}@delete.com", gender="male")
+        u2 = create_user("Test Seeker 2", f"test2_{t}@delete.com", gender="female")
+        
+        # Connect users
+        from server import _request_reveal_db
+        _request_reveal_db(u1["id"], u2["id"])
+        _request_reveal_db(u2["id"], u1["id"])
+        
+        # Verify mutual chat is established
+        chats = get_chats_for_user(u1["id"])
+        assert len(chats) == 1
+        chat_id = chats[0]["id"]
+        
+        # Verify mutual consent flags exist
+        s1 = get_user_by_id(u1["id"])
+        s2 = get_user_by_id(u2["id"])
+        assert u2["id"] in s1["consent_given_to"]
+        assert u1["id"] in s2["consent_given_to"]
+        
+        # Delete Chat
+        success = delete_chat_db(chat_id, u1["id"], u2["id"])
+        assert success is True
+        
+        # Verify chat is gone and consent reset
+        chats_after = get_chats_for_user(u1["id"])
+        assert len(chats_after) == 0
+        
+        s1_after = get_user_by_id(u1["id"])
+        s2_after = get_user_by_id(u2["id"])
+        assert u2["id"] not in s1_after["consent_given_to"]
+        assert u1["id"] not in s2_after["consent_given_to"]

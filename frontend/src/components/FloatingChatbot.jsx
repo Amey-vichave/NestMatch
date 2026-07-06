@@ -11,7 +11,7 @@ export default function FloatingChatbot({ currentSeekerId, onUpdateListings }) {
     { role: "assistant", text: "Hey! I'm your NestMatch AI concierge. Ask me to change filters, find properties close to a metro, or help matching roommates!" }
   ]);
   const [sessionId] = useState(() => crypto.randomUUID());
-  
+
   const bottomRef = useRef(null);
 
   useEffect(() => {
@@ -29,9 +29,9 @@ export default function FloatingChatbot({ currentSeekerId, onUpdateListings }) {
 
     try {
       const data = await sendChatMessage(cleanMsg, sessionId, currentSeekerId);
-      
+
       setChatHistory(prev => [...prev, { role: "assistant", text: data.response }]);
-      
+
       if (data.listings && data.listings.length > 0 && onUpdateListings) {
         onUpdateListings(data.listings, data.response);
       }
@@ -46,7 +46,7 @@ export default function FloatingChatbot({ currentSeekerId, onUpdateListings }) {
     <div className="fixed bottom-6 right-6 z-50">
       <AnimatePresence>
         {isOpen && (
-          <motion.div 
+          <motion.div
             initial={{ opacity: 0, y: 50, scale: 0.9 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 50, scale: 0.9 }}
@@ -61,7 +61,7 @@ export default function FloatingChatbot({ currentSeekerId, onUpdateListings }) {
                   <span className="text-[10px] text-indigo-100 block font-light">Powered by Gemini</span>
                 </div>
               </div>
-              <button 
+              <button
                 onClick={() => setIsOpen(false)}
                 className="text-indigo-200 hover:text-white p-1 hover:bg-indigo-700 rounded-lg transition-colors"
               >
@@ -72,27 +72,25 @@ export default function FloatingChatbot({ currentSeekerId, onUpdateListings }) {
             {/* Chat Body */}
             <div className="flex-1 p-4 overflow-y-auto space-y-3 bg-slate-50/50">
               {chatHistory.map((chat, idx) => (
-                <div 
-                  key={idx} 
+                <div
+                  key={idx}
                   className={`flex gap-2 max-w-[85%] ${chat.role === "user" ? "ml-auto flex-row-reverse" : "mr-auto"}`}
                 >
-                  <div className={`p-2 rounded-xl flex-shrink-0 w-8 h-8 flex items-center justify-center border ${
-                    chat.role === "user" 
-                      ? "bg-indigo-50 border-indigo-100 text-indigo-650" 
+                  <div className={`p-2 rounded-xl flex-shrink-0 w-8 h-8 flex items-center justify-center border ${chat.role === "user"
+                      ? "bg-indigo-50 border-indigo-100 text-indigo-650"
                       : "bg-white border-slate-200 text-slate-700"
-                  }`}>
+                    }`}>
                     {chat.role === "user" ? <User className="h-4 w-4" /> : <Bot className="h-4 w-4" />}
                   </div>
-                  <div className={`p-3 rounded-2xl text-xs leading-relaxed font-light ${
-                    chat.role === "user" 
-                      ? "bg-indigo-650 text-white rounded-tr-none" 
+                  <div className={`p-3 rounded-2xl text-xs leading-relaxed font-light ${chat.role === "user"
+                      ? "bg-indigo-650 text-white rounded-tr-none"
                       : "bg-white text-slate-700 rounded-tl-none border border-slate-200 shadow-sm"
-                  }`}>
+                    }`}>
                     {chat.text}
                   </div>
                 </div>
               ))}
-              
+
               {loading && (
                 <div className="flex gap-2 mr-auto max-w-[85%]">
                   <div className="p-2 rounded-xl bg-white border border-slate-200 text-indigo-600 w-8 h-8 flex items-center justify-center animate-spin">
@@ -108,16 +106,16 @@ export default function FloatingChatbot({ currentSeekerId, onUpdateListings }) {
 
             {/* Footer Input */}
             <form onSubmit={handleSend} className="p-3 border-t border-slate-200 flex gap-2 bg-white">
-              <input 
-                type="text" 
-                placeholder="Type a message (e.g. show flats in Powai)..." 
+              <input
+                type="text"
+                placeholder="Type a message (e.g. show flats in Powai)..."
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 disabled={loading}
                 className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 placeholder-slate-400 outline-none focus:border-indigo-500 focus:bg-white transition-all font-mono"
               />
-              <button 
-                type="submit" 
+              <button
+                type="submit"
                 disabled={loading || !message.trim()}
                 className="p-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-100 disabled:text-slate-400 text-white rounded-xl transition-colors"
               >
@@ -128,7 +126,7 @@ export default function FloatingChatbot({ currentSeekerId, onUpdateListings }) {
         )}
       </AnimatePresence>
 
-      <button 
+      <button
         onClick={() => setIsOpen(!isOpen)}
         className="p-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full shadow-lg flex items-center justify-center hover:scale-105 active:scale-95 transition-all"
       >

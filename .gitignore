@@ -41,3 +41,7 @@ data/*.bak
 # Frontend
 frontend/node_modules/
 frontend/dist/
+
+# SQLite databases
+*.db
+*.sqlite

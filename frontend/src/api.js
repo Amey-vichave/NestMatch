@@ -4,10 +4,23 @@ const BASE_URL = "http://localhost:8000";
 
 const api = axios.create({
   baseURL: BASE_URL,
+  timeout: 120000, // 120s — Google Search Grounding pipeline can take 20-30s
   headers: {
     "Content-Type": "application/json",
   },
 });
+
+// Request interceptor to attach JWT token
+api.interceptors.request.use(
+  (config) => {
+    const token = localStorage.getItem("token");
+    if (token) {
+      config.headers["Authorization"] = `Bearer ${token}`;
+    }
+    return config;
+  },
+  (error) => Promise.reject(error)
+);
 
 // Response interceptor to format errors
 api.interceptors.response.use(
@@ -71,3 +84,58 @@ export const sendChatMessage = (message, sessionId, currentSeekerId) =>
     session_id: sessionId,
     current_seeker_id: currentSeekerId || null,
   });
+
+/** Register a new user */
+export const register = (registerData) =>
+  api.post("/api/auth/register", registerData);
+
+/** Login a user */
+export const login = (email, password) =>
+  api.post("/api/auth/login", { email, password });
+
+/** Get current user's profile */
+export const getProfile = () =>
+  api.get("/api/auth/profile");
+
+/** Update current user's profile details */
+export const updateProfile = (profileData) =>
+  api.put("/api/auth/profile", profileData);
+
+/** Get incoming connection requests */
+export const getIncomingRequests = () => api.get("/api/incoming-requests");
+
+/** Get list of chat groups */
+export const getChats = () => api.get("/api/chats");
+
+/** Get messages in a chat */
+export const getChatMessages = (chatId) => api.get(`/api/chats/${chatId}/messages`);
+
+/** Send a message to a chat group */
+export const sendGroupMessage = (chatId, text) => api.post(`/api/chats/${chatId}/messages`, { text });
+
+/** Delete a chat room and reset consent */
+export const deleteChat = (chatId) => api.delete(`/api/chats/${chatId}`);
+
+/** Get all local flat listings */
+export const getLocalListings = (params) => api.get("/api/listings", { params });
+
+/** Search local database flat listings */
+export const searchLocalListings = (searchData) => api.post("/api/listings/search", searchData);
+
+/** Contact the owner of a flat listing */
+export const contactOwner = (listingId, message) => api.post(`/api/listings/${listingId}/contact`, { message });
+
+/** Create a new flat listing */
+export const createListing = (listingData) => api.post("/api/listings", listingData);
+
+/** Get details/status for a chat room */
+export const getChatDetails = (chatId) => api.get(`/api/chats/${chatId}`);
+
+/** Get properties listed by the logged-in owner */
+export const getOwnerListings = () => api.get("/api/listings/owner");
+
+/** Update an existing property listing */
+export const updateListing = (listingId, listingData) => api.put(`/api/listings/${listingId}`, listingData);
+
+/** Update an existing chat message (used for flat feedback JSON updates) */
+export const updateChatMessage = (messageId, text) => api.put(`/api/messages/${messageId}`, { text });

@@ -100,7 +100,21 @@ class MatchAgent:
             )
         except Exception as exc:
             logger.error("MatchAgent Gemini error (step 1): %s", exc, exc_info=True)
-            return self._error_result("Sorry, I couldn't process your match request.", start)
+            logger.info("Falling back to local deterministic matching")
+            try:
+                matches = find_matches(seeker_id=seeker_id)
+                ai_text = "Calculated compatible seekers matching your preferences (local backup system active)."
+            except Exception as inner_exc:
+                logger.error("Local matching fallback failed: %s", inner_exc, exc_info=True)
+                matches = []
+                ai_text = "Unable to process matches. Please verify profile preferences."
+            
+            elapsed = time.perf_counter() - start
+            return {
+                "response": ai_text,
+                "matches": matches,
+                "elapsed": elapsed,
+            }
 
         # Step 2: Execute function call
         matches: list[dict[str, Any]] = []

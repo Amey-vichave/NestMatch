@@ -44,6 +44,7 @@ def redact_profile(seeker: dict[str, Any]) -> dict[str, Any]:
     """
     return {
         "id": seeker["id"],
+        "name": seeker.get("name", "Unknown Seeker"),
         "budget_band": budget_band(seeker["budget_min"], seeker["budget_max"]),
         "preferred_localities": seeker.get("preferred_localities", []),
         "bhk": seeker.get("bhk"),
@@ -127,6 +128,16 @@ def _roommate_score(a: dict[str, Any], b: dict[str, Any]) -> float:
     """Score roommate preference compatibility.  +1 if compatible."""
     pref_a = a.get("roommate_preference", "any")
     pref_b = b.get("roommate_preference", "any")
+    gender_a = a.get("gender")
+    gender_b = b.get("gender")
+
+    if gender_a and gender_b:
+        if pref_a != "any" and pref_a != gender_b:
+            return 0.0
+        if pref_b != "any" and pref_b != gender_a:
+            return 0.0
+        return 1.0
+
     if pref_a == "any" or pref_b == "any":
         return 1.0
     if pref_a == pref_b:
@@ -227,7 +238,7 @@ def _compute_compatibility(
 # Public tool — find_matches
 # =====================================================================
 
-def find_matches(seeker_id: str) -> list[dict[str, Any]]:
+def find_matches(seeker_id: str, min_compatibility: float = 50.0) -> list[dict[str, Any]]:
     """Find compatible co-seekers for the given seeker.
 
     This is a deterministic algorithm — no LLM is called.
@@ -244,27 +255,70 @@ def find_matches(seeker_id: str) -> list[dict[str, Any]]:
     """
     logger.info("find_matches called for seeker_id=%s", seeker_id)
 
-    seekers = DataStore.load("seekers")
+    # Try SQLite first
     current = None
     others: list[dict[str, Any]] = []
+    try:
+        from utils.database import get_all_users, get_user_by_id
+        current = get_user_by_id(seeker_id)
+        if current is not None:
+            users = get_all_users()
+            others = [u for u in users if u["id"] != seeker_id]
+    except Exception as exc:
+        logger.warning("SQLite find_matches query failed: %s", exc)
+        current = None
 
-    for s in seekers:
-        if s["id"] == seeker_id:
-            current = s
-        else:
-            others.append(s)
+    # Fallback to JSON if not found in SQLite (for test suite compatibility)
+    if current is None:
+        logger.info("Seeker not found in SQLite, falling back to JSON seekers")
+        seekers = DataStore.load("seekers")
+        others = []
+        for s in seekers:
+            if s["id"] == seeker_id:
+                current = s
+            else:
+                others.append(s)
 
     if current is None:
-        logger.warning("Seeker '%s' not found", seeker_id)
+        logger.warning("Seeker '%s' not found in SQLite or JSON", seeker_id)
         return []
 
     matches: list[dict[str, Any]] = []
     for other in others:
+        pref_current = current.get("roommate_preference", "any")
+        gender_current = current.get("gender")
+        pref_other = other.get("roommate_preference", "any")
+        gender_other = other.get("gender")
+
+        # Strict roommate gender filter
+        if gender_current and gender_other:
+            if pref_current != "any" and pref_current != gender_other:
+                continue
+            if pref_other != "any" and pref_other != gender_current:
+                continue
+
         compat = _compute_compatibility(current, other)
-        matches.append({
-            "profile": redact_profile(other),
-            "compatibility": compat,
-        })
+        if compat["percentage"] >= min_compatibility:
+            consent_given = current.get("consent_given_to", [])
+            consent_received = other.get("consent_given_to", [])
+            import json
+            if isinstance(consent_given, str):
+                try:
+                    consent_given = json.loads(consent_given)
+                except Exception:
+                    consent_given = []
+            if isinstance(consent_received, str):
+                try:
+                    consent_received = json.loads(consent_received)
+                except Exception:
+                    consent_received = []
+
+            matches.append({
+                "profile": redact_profile(other),
+                "compatibility": compat,
+                "consent_sent": other["id"] in (consent_given or []),
+                "consent_received": current["id"] in (consent_received or []),
+            })
 
     matches.sort(key=lambda m: m["compatibility"]["score"], reverse=True)
     logger.info("find_matches returning %d matches for %s", len(matches), seeker_id)
@@ -291,10 +345,41 @@ def request_reveal(requester_id: str, target_id: str) -> dict[str, Any]:
     """
     logger.info("request_reveal: %s → %s", requester_id, target_id)
 
+    # Try SQLite first
+    try:
+        from utils.database import get_user_by_id, update_user
+        requester = get_user_by_id(requester_id)
+        target = get_user_by_id(target_id)
+        if requester is not None and target is not None:
+            consent_list = list(requester.get("consent_given_to", []))
+            if target_id not in consent_list:
+                consent_list.append(target_id)
+                update_user(requester_id, {"consent_given_to": consent_list})
+            mutual = requester_id in target.get("consent_given_to", [])
+            if mutual:
+                logger.info("Mutual consent achieved: %s ↔ %s. Creating chat group...", requester_id, target_id)
+                try:
+                    from utils.database import get_or_create_chat
+                    get_or_create_chat(requester_id, target_id)
+                except Exception as chat_exc:
+                    logger.error("Failed to create chat group: %s", chat_exc)
+                return {
+                    "status": "mutual_consent",
+                    "message": "Both seekers have consented! Contact details are now available.",
+                }
+            logger.info("Consent recorded (pending): %s → %s", requester_id, target_id)
+            return {
+                "status": "pending",
+                "message": "Your connect request has been sent. Waiting for mutual consent.",
+            }
+    except Exception as exc:
+        logger.warning("SQLite request_reveal failed: %s", exc)
+
+    # Fallback to JSON (tests)
+    logger.info("Falling back to JSON request_reveal")
     seekers = DataStore.load("seekers")
     requester = None
     target = None
-
     for s in seekers:
         if s["id"] == requester_id:
             requester = s
@@ -342,10 +427,35 @@ def reveal_profile(requester_id: str, target_id: str) -> dict[str, Any]:
     """
     logger.info("reveal_profile: %s requesting %s", requester_id, target_id)
 
+    # Try SQLite first
+    try:
+        from utils.database import get_user_by_id
+        requester = get_user_by_id(requester_id)
+        target = get_user_by_id(target_id)
+        if requester is not None and target is not None:
+            requester_consented = target_id in requester.get("consent_given_to", [])
+            target_consented = requester_id in target.get("consent_given_to", [])
+            if requester_consented and target_consented:
+                logger.info("Revealing profile %s to %s (mutual consent)", target_id, requester_id)
+                return {
+                    "status": "revealed",
+                    "name": target["name"],
+                    "email": target["email"],
+                    "phone": target.get("phone", "N/A"),
+                }
+            logger.info("Reveal denied — awaiting mutual consent (%s → %s)", requester_id, target_id)
+            return {
+                "status": "waiting",
+                "message": "Waiting for mutual consent. Both seekers must agree to share details.",
+            }
+    except Exception as exc:
+        logger.warning("SQLite reveal_profile failed: %s", exc)
+
+    # Fallback to JSON
+    logger.info("Falling back to JSON reveal_profile")
     seekers = DataStore.load("seekers")
     requester = None
     target = None
-
     for s in seekers:
         if s["id"] == requester_id:
             requester = s
