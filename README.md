@@ -54,8 +54,8 @@ NestMatch integrates advanced AI Agent design patterns, including multi-agent ro
 └──────────────────┬──────────────────────────┘
                    │ REST API (fetch)
 ┌──────────────────▼──────────────────────────┐
-│           FastAPI Backend                    │
-│              server.py                       │
+│           FastAPI Backend                   │
+│              server.py                      │
 └──────────────────┬──────────────────────────┘
                    │
          ┌─────────▼─────────┐
@@ -180,7 +180,7 @@ nestmatch/
 
 1. **Clone the repository**:
    ```bash
-   git clone https://github.com/yourusername/nestmatch.git
+   git clone https://github.com/Amey-vichave/nestmatch.git
    cd nestmatch
    ```
 
